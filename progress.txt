@@ -1,0 +1,76 @@
+We're building an AI-powered stock trading bot for the Indian market that uses OpenRouter for LLM calls and Zerodha's Kite Connect API for trade execution, starting with just ₹1,000 in capital as a learning experiment where even total loss is acceptable. The architecture is split into three independent layers — the Brain (LLM decision engine), the Guardian (deterministic risk management), and the Executor (broker integration) — designed so the LLM never directly touches the broker and every trade passes through hard-coded safety checks. The LLM layer uses a four-prompt pipeline: a morning market regime classifier, a batched stock screener that rates affordable stocks on a -5 to +5 scale, a conservative trade decision maker that defaults to HOLD unless conviction exceeds 7/10, and an end-of-day journal generator that creates a human-readable diary of the bot's trading day. Given the ₹1,000 capital constraint, the bot focuses exclusively on delivery (CNC) swing trades to avoid Zerodha's ₹20/order brokerage on intraday, targeting stocks in the ₹10–200 price range like NHPC, Suzlon, and IRFC. Security is built in layers — tiered secrets management with encrypted storage for broker credentials, a file-integrity-checked Guardian whose rules are read-only, prompt injection defenses for news data flowing into LLM prompts, idempotent order placement with crash recovery, and an append-only audit log that even the bot process cannot edit or delete. The Guardian enforces non-negotiable rules including max 40% capital per position, 20% minimum cash reserve, a 5% daily loss halt, maximum 2 trades per day, a minimum conviction threshold, and a kill switch that can be triggered remotely to liquidate everything. The dashboard is designed using FastAPI + HTMX + Tailwind CSS with a dark theme, featuring five panels: a status command bar, a "Bot's Brain" panel showing LLM reasoning, a portfolio view with sparkline charts, a performance chart benchmarked against Nifty 50, and a reverse-chronological activity log with Guardian rejections and daily journal entries. The entire system runs in a Docker container as a non-root user with pinned dependencies, network access restricted to only the broker API, OpenRouter, and data sources, and all prompts are version-controlled so every trade decision can be traced back to the exact prompt that generated it. The project is planned in five phases — data layer and LLM integration first, then Guardian and paper trading, followed by the dashboard, then a backtesting engine, and finally going live with real money only after thorough testing and validation
+
+ootstrapped a full Python project with modular architecture:
+
+src/trading_bot/config.py
+src/trading_bot/domain.py
+src/trading_bot/storage.py
+pyproject.toml, requirements.txt, .env.example, .gitignore
+Implemented Data Layer v1:
+
+src/trading_bot/data_layer.py
+Fetches OHLCV via yfinance, computes RSI/SMA/MACD using ta.
+Added deterministic synthetic fallback when Yahoo rate-limits, so paper trading cycles still run reliably.
+Implemented Brain v1 (OpenRouter + mock mode):
+
+src/trading_bot/brain.py
+Supports regime classification, stock screening, trade decision, and EOD journal.
+JSON validation + repair retry path for malformed outputs.
+Prompt version tagging support (prompt_version = "v1").
+Implemented Guardian v1:
+
+src/trading_bot/guardian.py
+Enforces max trades/day, blocked windows, max position %, min cash reserve, daily loss cap, conviction threshold, and kill switch file check.
+Implemented Paper Executor v1 with idempotency:
+
+src/trading_bot/executor.py
+SQLite-backed portfolio/order lifecycle (PENDING, PLACED, FAILED, ALREADY_PLACED).
+Virtual fill accounting for cash/positions/P&L.
+Implemented Orchestrator:
+
+src/trading_bot/orchestrator.py
+Pipeline flow: fetch -> infer -> validate -> execute -> journal -> audit.
+Logs each major event and risk/execution decision.
+Implemented Dashboard v1 (FastAPI + HTMX, read-only-first):
+
+src/trading_bot/dashboard.py
+Status, portfolio, activity feed, manual run-cycle action, guarded kill-switch action.
+Added run modes and scheduler scaffold:
+
+src/trading_bot/main.py (once, scheduler, dashboard)
+Added hardening/iteration artifacts:
+
+Dockerfile (non-root runtime)
+.github/workflows/security.yml (pip-audit)
+src/trading_bot/security.py (file hash verification helpers)
+src/trading_bot/live_executor.py (live adapter stub)
+src/trading_bot/backtest.py (basic backtest metrics)
+config/guardian_rules.json, config/stock_universe.json, prompt files under config/prompts/
+docs/live_readiness_checklist.md
+Added tests and simulation:
+
+tests/test_guardian.py
+tests/test_backtest.py
+scripts/simulate_sessions.py
+Added usage docs:
+
+README.md
+Validation performed
+Installed dependencies successfully: pip install -r requirements.txt
+Unit tests passed:
+pytest -> 2 passed
+End-to-end run:
+python -m trading_bot.main --mode once -> status ok (after fallback fix)
+Stability simulation:
+python scripts/simulate_sessions.py --sessions 10 --sleep-seconds 0 -> 10/10 status=ok
+Lint diagnostics:
+ReadLints on src/trading_bot -> no linter errors
+Notes on your “fast initial setup” requirement
+Kept paper mode as default and functional even with upstream market-data throttling.
+Preserved separation of Brain/Guardian/Executor so live trading integration remains a later adapter swap, not rewrite.
+Added conservative guardrails and auditability now, while leaving deeper hardening/backtesting expansion hooks in place.
+If you want, next I can do a Phase 2 refinement pass focused on:
+
+better prompt templates wired from files,
+richer dashboard panels (Brain + benchmark chart), and
+stricter daily session reset + trade-day boundaries for Indian market timezone behavior.

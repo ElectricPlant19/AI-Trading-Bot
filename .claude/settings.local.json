@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest tests/ -v --tb=short)",
+      "Bash(python -m trading_bot.main --mode once)",
+      "Bash(python -m pytest tests/test_data_layer.py -v)",
+      "Bash(python -m pytest -v)"
+    ]
+  }
+}
