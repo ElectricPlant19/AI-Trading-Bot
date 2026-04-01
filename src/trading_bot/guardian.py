@@ -61,6 +61,11 @@ class Guardian:
         if intent.type == ActionType.HOLD:
             return RiskDecision(approved=True, reasons=["HOLD"])
 
+        # Reject any ticker the LLM hallucinated that isn't in our configured universe.
+        if intent.ticker not in settings.tickers:
+            violations.append("UNKNOWN_TICKER")
+            return RiskDecision(approved=False, reasons=violations)
+
         if trade_count_today >= settings.max_trades_per_day:
             violations.append("MAX_TRADES_REACHED")
 

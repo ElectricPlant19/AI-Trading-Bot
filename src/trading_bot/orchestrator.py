@@ -10,6 +10,7 @@ from trading_bot.domain import AuditEvent, EventType
 from trading_bot.executor import PaperExecutor
 from trading_bot.guardian import Guardian
 from trading_bot.logging_utils import AuditLogger
+from trading_bot.storage import maybe_reset_daily_trade_count
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,9 @@ class Orchestrator:
         self.audit = AuditLogger()
 
     def run_cycle(self) -> dict:
+        # Reset trade counter if the IST calendar date has rolled over since last run.
+        maybe_reset_daily_trade_count()
+
         snapshots = self.data.fetch_snapshots(settings.tickers)
 
         synthetic_tickers = [s.ticker for s in snapshots if s.is_synthetic]
@@ -53,6 +57,8 @@ class Orchestrator:
         candidates = [s.__dict__ for s in snapshots]
         ranked = self.brain.screen_stocks(candidates, regime.suggested_posture)
         price_map = {s.ticker: s.price for s in snapshots}
+        # Keep Holding.last_price current so dashboard P&L reflects today's prices.
+        self.executor.update_last_prices(price_map)
         ranked_with_price = [
             {**item, "price": price_map.get(item["ticker"], 0.0)}
             for item in ranked

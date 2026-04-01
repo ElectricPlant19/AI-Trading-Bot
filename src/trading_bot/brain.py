@@ -92,6 +92,15 @@ class Brain:
         regime: str,
     ) -> TradeDecision:
         if settings.use_mock_llm:
+            # Respect regime in mock mode — mirrors the real prompt's hard rules.
+            _defensive = {MarketRegime.TRENDING_DOWN.value, MarketRegime.HIGH_VOLATILITY.value}
+            if regime in _defensive:
+                reason = f"Regime {regime} requires defensive posture — holding cash."
+                return TradeDecision(
+                    actions=[SignalIntent(type=ActionType.HOLD, ticker="CASH", quantity=0, reasoning=reason, conviction=10)],
+                    overall_reasoning=reason,
+                    cash_after_actions=cash,
+                )
             all_synthetic = all(c.get("risk_flag") == "synthetic_data" for c in top_candidates)
             if not top_candidates or top_candidates[0]["rating"] < 3 or all_synthetic:
                 reason = (

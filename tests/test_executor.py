@@ -140,3 +140,21 @@ def test_average_price_weighted(executor):
     executor.execute(_buy_intent(qty=4), fill_price=84.0)
     p = executor.current_portfolio()
     assert p.holdings[0].avg_price == pytest.approx(82.0)
+
+
+def test_update_last_prices_refreshes_unrealized_pnl(executor):
+    """update_last_prices() must update last_price so unrealized P&L is current."""
+    executor.execute(_buy_intent(qty=5), fill_price=80.0)
+    # Price rises to ₹90 — simulate next cycle's data fetch
+    executor.update_last_prices({"NHPC.NS": 90.0})
+    p = executor.current_portfolio()
+    assert p.holdings[0].last_price == pytest.approx(90.0)
+    # unrealized P&L = (90 - 80) * 5 = ₹50
+    assert p.unrealized_pnl == pytest.approx(50.0)
+
+
+def test_update_last_prices_ignores_unknown_tickers(executor):
+    """Prices for tickers we don't hold should not raise or corrupt state."""
+    executor.update_last_prices({"RELIANCE.NS": 2500.0})  # not held
+    p = executor.current_portfolio()
+    assert p.holdings == []

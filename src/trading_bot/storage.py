@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import logging
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import DateTime, Float, Integer, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from trading_bot.config import settings
+
+logger = logging.getLogger(__name__)
+
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 
 class Base(DeclarativeBase):
@@ -54,7 +59,26 @@ def init_db() -> None:
         trade_count = session.get(MetaState, "trade_count_today")
         if trade_count is None:
             session.add(MetaState(key="trade_count_today", value="0"))
+        reset_date = session.get(MetaState, "trade_reset_date")
+        if reset_date is None:
+            session.add(MetaState(key="trade_reset_date", value=""))
         session.commit()
+
+
+def maybe_reset_daily_trade_count() -> None:
+    """Reset trade_count_today to 0 when the IST calendar date has changed.
+
+    Called at the top of every cycle so the first trade of a new day always
+    starts from a clean counter — no manual DB intervention required.
+    """
+    today_ist = datetime.now(_IST).strftime("%Y-%m-%d")
+    with Session(engine) as session:
+        last_reset = get_meta(session, "trade_reset_date", "")
+        if last_reset != today_ist:
+            set_meta(session, "trade_count_today", "0")
+            set_meta(session, "trade_reset_date", today_ist)
+            session.commit()
+            logger.info("Daily trade count reset for IST date %s (was %s).", today_ist, last_reset or "never")
 
 
 def get_meta(session: Session, key: str, default: str) -> str:

@@ -46,6 +46,20 @@ class PaperExecutor:
         with Session(engine) as session:
             return int(get_meta(session, "trade_count_today", "0"))
 
+    def update_last_prices(self, price_map: dict[str, float]) -> None:
+        """Refresh Holding.last_price with current market prices from this cycle.
+
+        Called once per cycle after data is fetched so unrealized P&L on the
+        dashboard reflects today's prices, not the last fill price.
+        """
+        with Session(engine) as session:
+            holdings = get_holdings(session)
+            updated = [h for h in holdings if h.ticker in price_map]
+            for h in updated:
+                h.last_price = price_map[h.ticker]
+            if updated:
+                session.commit()
+
     def execute(self, intent: SignalIntent, fill_price: float) -> ExecutionResult:
         if intent.type == ActionType.HOLD:
             return ExecutionResult(OrderStatus.PLACED, "No-op HOLD action")

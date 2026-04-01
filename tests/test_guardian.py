@@ -188,6 +188,7 @@ def test_kill_switch_blocks_all_actions(tmp_path):
         mock_settings.max_daily_loss_pct = 0.05
         mock_settings.min_conviction = 7
         mock_settings.paper_ignore_market_hours = True
+        mock_settings.tickers = ["NHPC.NS", "SUZLON.NS", "IRFC.NS", "YESBANK.NS", "NBCC.NS", "PNB.NS"]
         g = Guardian()
         result = g.validate(BUY_INTENT, PORTFOLIO_1000, trade_count_today=0, daily_pnl=0.0, fill_price=80.0)
     assert not result.approved
@@ -214,11 +215,31 @@ def test_blocked_trading_window():
         mock_settings.blocked_start_minutes = 15
         mock_settings.blocked_end_minutes = 15
         mock_settings.paper_ignore_market_hours = False
+        mock_settings.tickers = ["NHPC.NS", "SUZLON.NS", "IRFC.NS", "YESBANK.NS", "NBCC.NS", "PNB.NS"]
         with patch("trading_bot.guardian.datetime") as mock_dt:
             mock_dt.now.return_value = fake_now.astimezone(_IST)
             g = Guardian()
             result = g.validate(BUY_INTENT, PORTFOLIO_1000, trade_count_today=0, daily_pnl=0.0, fill_price=80.0)
     assert "BLOCKED_TRADING_WINDOW" in result.reasons
+
+
+# ---------------------------------------------------------------------------
+# Ticker whitelist
+# ---------------------------------------------------------------------------
+
+def test_unknown_ticker_rejected():
+    """LLM-hallucinated ticker not in settings.tickers must be rejected."""
+    g = _guardian()
+    hallucinated = BUY_INTENT.model_copy(update={"ticker": "RELIANCE.NS"})
+    result = g.validate(hallucinated, PORTFOLIO_1000, trade_count_today=0, daily_pnl=0.0, fill_price=2500.0)
+    assert not result.approved
+    assert "UNKNOWN_TICKER" in result.reasons
+
+
+def test_known_ticker_allowed():
+    g = _guardian()
+    result = g.validate(BUY_INTENT, PORTFOLIO_1000, trade_count_today=0, daily_pnl=0.0, fill_price=80.0)
+    assert "UNKNOWN_TICKER" not in result.reasons
 
 
 # ---------------------------------------------------------------------------
